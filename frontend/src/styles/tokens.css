@@ -1,0 +1,39 @@
+:root {
+  /* Khata-book palette: pale ledger paper, blue-black ink, red margin line */
+  --paper: #f2f5f2;
+  --sheet: #fbfcfb;
+  --rule: #d6e4de;
+  --rule-strong: #b9cfc6;
+  --margin: #d9776b;
+
+  --ink: #15233a;
+  --ink-2: #4a586e;
+  --ink-3: #6b7789;
+
+  --blue: #2a47a0;
+  --blue-deep: #1e3480;
+  --blue-wash: #e5ebf8;
+  --green: #1b7552;
+  --green-wash: #e1f1ea;
+  --red: #b3362b;
+  --red-wash: #f8e7e4;
+  --amber: #8f5a06;
+
+  --font-ui: 'Hanken Grotesk', 'Noto Sans Devanagari', 'Noto Sans Kannada', 'Noto Sans Tamil', 'Noto Sans Telugu',
+    'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya',
+    system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', var(--font-ui);
+
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: clamp(2rem, 4.5vw, 3rem);
+
+  --rail: 80px;
+  --tabbar: 64px;
+  --radius-field: 4px;
+  --radius-sheet: 14px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

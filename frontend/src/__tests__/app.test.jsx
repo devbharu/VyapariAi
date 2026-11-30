@@ -1,0 +1,132 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+
+const LANGS = [
+  ['hi-IN', 'Hindi', 'हिन्दी'], ['kn-IN', 'Kannada', 'ಕನ್ನಡ'], ['en-IN', 'English', 'English'], ['ta-IN', 'Tamil', 'தமிழ்'],
+  ['te-IN', 'Telugu', 'తెలుగు'], ['ml-IN', 'Malayalam', 'മലയാളം'], ['mr-IN', 'Marathi', 'मराठी'], ['bn-IN', 'Bengali', 'বাংলা'],
+  ['gu-IN', 'Gujarati', 'ગુજરાતી'], ['pa-IN', 'Punjabi', 'ਪੰਜਾਬੀ'], ['od-IN', 'Odia', 'ଓଡ଼ିଆ'],
+].map(([code, name, native_name]) => ({ code, name, native_name }));
+
+const SUMMARY = { sales_today: 300, sales_yesterday: 100, bills_today: 1, expenses_today: 50, gross_profit_today: 40,
+  credit_outstanding: 300, customers_owing: 1, low_stock_count: 1 };
+
+let calls;
+function mockApi(overrides = {}) {
+  calls = [];
+  const routes = {
+    '/api/languages': () => LANGS,
+    '/api/dashboard/summary': () => SUMMARY,
+    '/api/dashboard/trend': () => Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-${24 + i}`, sales: i * 50, expenses: i * 5 })),
+    '/api/dashboard/top-products': () => [{ name: 'Rice', unit: 'kg', qty: 5, revenue: 300 }],
+    '/api/dashboard/low-stock': () => [{ id: 1, name: 'Tea Powder', unit: 'kg', stock_qty: 2, reorder_level: 3, low: 1 }],
+    '/api/dashboard/credit': () => [{ id: 1, name: 'Ramesh', phone: null, balance: 300, last_activity: '2026-11-30 10:00:00' }],
+    '/api/connectors': () => [
+      { slug: 'gmail', name: 'Gmail', description: 'Email yourself reports.', icon: 'mail', configured: false, connected: false, account: null, config: {}, configurable: ['allowed_recipients'], tools: [{ slug: 'GMAIL_SEND_EMAIL', description: 'Send an email. Only approved.', read_only: false }] },
+    ],
+    ...overrides,
+  };
+  globalThis.fetch = vi.fn(async (url, options = {}) => {
+    const path = String(url).split('?')[0];
+    calls.push({ path, options });
+    const handler = routes[path];
+    if (!handler) return { ok: false, status: 404, json: async () => ({ error: { message: `no mock for ${path}` } }) };
+    const body = handler(options);
+    if (body && body.__status) return { ok: false, status: body.__status, json: async () => ({ error: body.error }) };
+    return { ok: true, status: 200, json: async () => body };
+  });
+}
+
+function open(path) {
+  window.history.pushState({}, '', path);
+  return render(<App />);
+}
+
+const REPLY = { text: '100 kilos of rice left.', kind: 'read', language: 'en-IN', mode: 'assistant', ok: true, sql: [],
+  artifacts: [{ type: 'metric', title: 'Rice stock', label: 'rice_kg', value: 100 }] };
+
+describe('Assistant', () => {
+  beforeEach(() => mockApi());
+
+  it('is voice only: a microphone, no text input, and all languages selectable', async () => {
+    const { container } = open('/assistant');
+    expect(await screen.findByRole('button', { name: 'Start speaking' })).toBeTruthy();
+    expect(container.querySelector('textarea, input[type="text"]')).toBeNull();
+    const speak = screen.getByLabelText('I speak');
+    await waitFor(() => expect(within(speak).getAllByRole('option')).toHaveLength(12)); // auto + 11
+    expect(screen.getByLabelText('Reply in')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Assistant' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows the reply and opens the result in the artifact panel', async () => {
+    mockApi({ '/api/agent/turn': () => REPLY, '/api/voice/speak': () => ({ audio: 'AAAA', mime_type: 'audio/wav' }) });
+    open('/assistant');
+    fireEvent.click(await screen.findByText('How much sugar is left?'));
+    expect(await screen.findByText('100 kilos of rice left.')).toBeTruthy();
+    const body = JSON.parse(calls.find((c) => c.path === '/api/agent/turn').options.body);
+    expect(body).toMatchObject({ text: 'How much sugar is left?', mode: 'assistant', input_language: 'auto', reply_language: 'same' });
+    expect(screen.getByRole('button', { name: /Rice stock/ })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Result' }).textContent).toContain('100');
+  });
+
+  it('records, sends audio with the chosen languages, and plays the spoken reply', async () => {
+    mockApi({ '/api/agent/voice-turn': () => ({ ...REPLY, transcript: 'ಸಕ್ಕರೆ ಎಷ್ಟಿದೆ', detected_language: 'kn-IN', audio: 'AAAA', audio_mime: 'audio/wav' }) });
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } });
+    globalThis.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+      start() { this.state = 'recording'; this.ondataavailable?.({ data: new Blob(['x']) }); }
+      stop() { this.state = 'inactive'; this.onstop?.(); }
+    };
+    open('/assistant');
+    fireEvent.change(await screen.findByLabelText('I speak'), { target: { value: 'kn-IN' } });
+    fireEvent.change(screen.getByLabelText('Reply in'), { target: { value: 'hi-IN' } });
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start speaking' })); });
+    expect(await screen.findByText('Listening. Tap to send.')).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop and send' })); });
+
+    expect(await screen.findByText('100 kilos of rice left.')).toBeTruthy();
+    expect(screen.getByText('ಸಕ್ಕರೆ ಎಷ್ಟಿದೆ')).toBeTruthy();
+    const form = calls.find((c) => c.path === '/api/agent/voice-turn').options.body;
+    expect(form.get('input_language')).toBe('kn-IN');
+    expect(form.get('reply_language')).toBe('hi-IN');
+    expect(form.get('mode')).toBe('assistant');
+    expect(form.get('audio')).toBeInstanceOf(Blob);
+    expect(stopTrack).toHaveBeenCalled(); // microphone released
+    await waitFor(() => expect(screen.getByText('Tap to speak')).toBeTruthy());
+  });
+
+  it('dictation mode sends mode=dictation and shows an error plainly when the server fails', async () => {
+    mockApi({ '/api/agent/turn': () => ({ __status: 502, error: { message: 'The language model is unreachable.' } }) });
+    open('/assistant');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Dictation' }));
+    expect(JSON.parse(localStorage.getItem('vyapari.settings.v1')).mode).toBe('dictation');
+    fireEvent.click(screen.getByText('Who owes me money?'));
+    expect((await screen.findByRole('alert')).textContent).toBe('The language model is unreachable.');
+    expect(screen.getByText('Tap to speak')).toBeTruthy(); // back to idle, ready to retry
+  });
+});
+
+describe('Dashboard and apps', () => {
+  beforeEach(() => mockApi());
+
+  it('shows today as a ledger with rupee formatting and attention lists', async () => {
+    open('/dashboard');
+    const ledger = within(await screen.findByLabelText("Today's figures"));
+    expect(ledger.getByText('₹300.00')).toBeTruthy();                // sales
+    expect(ledger.getByText('₹40.00')).toBeTruthy();                 // profit on goods
+    expect(ledger.getByText('-₹10.00')).toBeTruthy();                // 40 - 50 left in hand
+    expect(ledger.getByText(/₹200.00 more than yesterday/)).toBeTruthy();
+    expect(await screen.findByText(/2 kg left/)).toBeTruthy();       // low stock
+    expect(screen.getByText('Ramesh')).toBeTruthy();                 // money to collect
+    for (const name of ['Today', 'Stock', 'Sales', 'Credit (udhaar)', 'Expenses']) expect(screen.getByRole('link', { name })).toBeTruthy();
+  });
+
+  it('warns when Google sign-in is not configured and disables Connect', async () => {
+    open('/integrations');
+    expect(await screen.findByText(/Google sign-in is not set up/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect Gmail' }).disabled).toBe(true);
+  });
+});

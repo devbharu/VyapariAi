@@ -1,0 +1,25 @@
+.shell { display: grid; grid-template-columns: var(--rail) 1fr; height: 100%; }
+.rail {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 16px 8px;
+  background: var(--ink); color: #c9d3e3;
+}
+.rail__brand {
+  font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; color: #fff; text-align: center;
+  padding: 4px 0 16px; line-height: 1.1;
+}
+.rail__link {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 10px;
+  color: inherit; text-decoration: none; font-size: 0.75rem; font-weight: 600; text-align: center;
+}
+.rail__link:hover { background: rgba(255, 255, 255, 0.08); }
+.rail__link[aria-current='page'] { background: #fff; color: var(--ink); }
+.shell__main { min-width: 0; min-height: 0; overflow: auto; }
+
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+  .rail {
+    grid-row: 2; flex-direction: row; justify-content: space-around; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  .rail__brand { display: none; }
+  .rail__link { flex: 1; padding: 6px 4px; }
+}

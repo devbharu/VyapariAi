@@ -1,0 +1,44 @@
+.chip {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; text-align: left;
+  background: var(--sheet); border: 1.5px solid var(--rule-strong); border-radius: var(--radius-field);
+}
+.chip:hover { border-color: var(--blue); }
+.chip[aria-pressed='true'] { border-color: var(--blue); background: var(--blue-wash); }
+.chip__text { display: grid; flex: 1; min-width: 0; }
+.chip__title { font-weight: 600; overflow-wrap: anywhere; }
+.chip__kind { font-size: 0.8125rem; color: var(--ink-3); }
+
+.artifact__title { font-size: var(--text-xl); margin-bottom: 18px; }
+
+.metric { display: grid; gap: 6px; }
+.metric__value { font-family: var(--font-display); font-weight: 700; font-size: clamp(3rem, 8vw, 4.5rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.metric__label { color: var(--ink-2); }
+
+.table-scroll { overflow: auto; max-height: 72vh; border-top: 2px solid var(--ink); }
+.data-table th {
+  position: sticky; top: 0; background: var(--sheet); text-align: left; font-size: var(--text-sm); color: var(--ink-2);
+  font-weight: 600; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule-strong);
+}
+.data-table td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.data-table .num { padding-left: 14px; padding-right: 0; }
+.table-note { margin-top: 10px; color: var(--ink-3); font-size: var(--text-sm); }
+
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.bars__row { display: grid; grid-template-columns: minmax(84px, 30%) 1fr auto; gap: 12px; align-items: center; }
+.bars__label { overflow-wrap: anywhere; }
+.bars__track { height: 14px; background: var(--blue-wash); border-radius: 2px; overflow: hidden; }
+.bars__fill { display: block; height: 100%; background: var(--blue); }
+.bars__value { font-weight: 600; }
+
+.changes { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
+.changes__row { display: grid; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.changes__item { font-weight: 600; font-size: var(--text-lg); }
+.changes__delta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--ink-2); }
+.changes__what { min-width: 5.5em; }
+.changes__delta strong { color: var(--ink); }
+
+.action { display: grid; gap: 14px; justify-items: start; }
+.action__line { display: flex; gap: 10px; align-items: center; font-size: var(--text-lg); }
+.action--done .action__line svg { color: var(--green); }
+.action--failed .action__line svg { color: var(--red); }
+.action--needs_connection .action__line svg { color: var(--blue); }
