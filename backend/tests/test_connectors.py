@@ -171,3 +171,41 @@ def test_config_validation_and_listing(env):
     listing = {t["slug"]: t for t in svc.list_toolkits()}
     assert listing["gmail"]["connected"] and listing["gmail"]["account"] == "owner@shop.in"
     assert not listing["google_sheets"]["connected"] and listing["gmail"]["configured"]
+
+
+def test_runtime_google_oauth_credentials_encrypted_in_db(tmp_path):
+    fake = FakeSession()
+    key = Fernet.generate_key()
+    db_path = tmp_path / "c.db"
+    store = CredentialStore(db_path, Fernet(key))
+    registry = ConnectorRegistry().register(GmailConnector()).register(SheetsConnector())
+    svc = ConnectorService(registry, store, {"google": google_provider("", "")}, HttpClient(fake),
+                           "http://localhost:5000/api/connectors/oauth/callback", key.decode())
+    assert svc.oauth_status()["configured"] is False
+    assert not any(t["configured"] for t in svc.list_toolkits())
+
+    status = svc.save_oauth_credentials("google", "web-cid-123", "web-secret-9999")
+    assert status["configured"] is True and status["source"] == "db"
+    assert status["client_secret_preview"] == "web-********9999"
+    assert b"web-secret-9999" not in db_path.read_bytes()
+    assert all(t["configured"] for t in svc.list_toolkits())
+
+    auth_url = svc.begin_connect("shop", "gmail")
+    assert "client_id=web-cid-123" in auth_url
+
+    cleared = svc.clear_oauth_credentials("google")
+    assert cleared["configured"] is False and cleared["source"] == "none"
+
+
+def test_unified_sign_in_with_google_links_gmail_and_sheets(env):
+    svc, store, fake = env
+    url = svc.begin_connect("shop", "google")
+    q = parse_qs(urlparse(url).query)
+    assert "gmail.send" in q["scope"][0] and "spreadsheets" in q["scope"][0]
+    fake.on("oauth2.googleapis.com/token", {"access_token": "a1", "refresh_token": "r1", "expires_in": 3600})
+    fake.on("openidconnect.googleapis.com", {"email": "owner@shop.in"})
+    assert svc.complete_connect("code123", q["state"][0]) == "google"
+    assert store.get("shop", "gmail").label == "owner@shop.in"
+    assert store.get("shop", "google_sheets").label == "owner@shop.in"
+    svc.disconnect("shop", "google")
+    assert store.get("shop", "gmail") is None and store.get("shop", "google_sheets") is None

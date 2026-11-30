@@ -5,12 +5,18 @@ const ConnectorsContext = createContext(null);
 
 export function ConnectorsProvider({ children }) {
   const [toolkits, setToolkits] = useState([]);
+  const [oauthConfig, setOauthConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const reload = useCallback(async () => {
     try {
-      setToolkits(await api.get('/connectors'));
+      const [apps, oauth] = await Promise.all([
+        api.get('/connectors'),
+        api.get('/connectors/oauth/config').catch(() => null),
+      ]);
+      setToolkits(apps);
+      if (oauth) setOauthConfig(oauth);
       setError(null);
     } catch (e) {
       setError(e.message);
@@ -36,9 +42,37 @@ export function ConnectorsProvider({ children }) {
     await reload();
   }, [reload]);
 
+  const saveOAuthConfig = useCallback(async (clientId, clientSecret) => {
+    const next = await api.put('/connectors/oauth/config', {
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+    setOauthConfig(next);
+    await reload();
+    return next;
+  }, [reload]);
+
+  const clearOAuthConfig = useCallback(async () => {
+    const next = await api.delete('/connectors/oauth/config');
+    setOauthConfig(next);
+    await reload();
+    return next;
+  }, [reload]);
+
   const value = useMemo(
-    () => ({ toolkits, loading, error, reload, connect, disconnect, saveRecipients }),
-    [toolkits, loading, error, reload, connect, disconnect, saveRecipients],
+    () => ({
+      toolkits,
+      oauthConfig,
+      loading,
+      error,
+      reload,
+      connect,
+      disconnect,
+      saveRecipients,
+      saveOAuthConfig,
+      clearOAuthConfig,
+    }),
+    [toolkits, oauthConfig, loading, error, reload, connect, disconnect, saveRecipients, saveOAuthConfig, clearOAuthConfig],
   );
   return <ConnectorsContext.Provider value={value}>{children}</ConnectorsContext.Provider>;
 }

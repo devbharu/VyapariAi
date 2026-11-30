@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import base64
+import time
 
 import requests
 
@@ -12,21 +13,45 @@ from ..config import Settings
 from .base import AudioClip, SpeechError, SpeechToText, TextToSpeech, Transcription
 
 TTS_MAX_CHARS = 2500  # bulbul:v3 limit
+_TRANSIENT_EXC = (requests.exceptions.SSLError, requests.exceptions.ConnectionError, requests.exceptions.Timeout)
 
 
 class _SarvamBase:
-    def __init__(self, settings: Settings, session: requests.Session | None = None):
+    def __init__(self, settings: Settings, session: requests.Session | None = None, *,
+                 max_retries: int = 2, retry_delay_s: float = 0.4, timeout_s: int = 60):
         if not settings.sarvam_api_key:
             raise SpeechError("SARVAM_API_KEY is not configured.")
         self._settings = settings
         self._http = session or requests.Session()
-        self._headers = {"api-subscription-key": settings.sarvam_api_key}
+        # Close each connection after use so idle keep-alive sockets do not trigger SSLEOFError on reuse.
+        self._headers = {"api-subscription-key": settings.sarvam_api_key, "Connection": "close"}
+        self._max_retries = max_retries
+        self._retry_delay_s = retry_delay_s
+        self._timeout_s = timeout_s
 
     def _post(self, path: str, **kwargs) -> dict:
-        try:
-            resp = self._http.post(f"{self._settings.sarvam_base_url}{path}", headers=self._headers, timeout=30, **kwargs)
-        except requests.RequestException as exc:
-            raise SpeechError(f"Could not reach Sarvam: {exc}") from exc
+        url = f"{self._settings.sarvam_base_url}{path}"
+        last_exc: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                resp = self._http.post(url, headers=self._headers, timeout=self._timeout_s, **kwargs)
+                break
+            except _TRANSIENT_EXC as exc:
+                last_exc = exc
+                if hasattr(self._http, "close"):
+                    try:
+                        self._http.close()
+                    except Exception:
+                        pass
+                if attempt < self._max_retries:
+                    time.sleep(self._retry_delay_s * (attempt + 1))
+                    continue
+                raise SpeechError(f"Could not reach Sarvam: {exc}") from exc
+            except requests.RequestException as exc:
+                raise SpeechError(f"Could not reach Sarvam: {exc}") from exc
+        else:  # pragma: no cover
+            raise SpeechError(f"Could not reach Sarvam: {last_exc}")
+
         if resp.status_code != 200:
             raise SpeechError(f"Sarvam returned {resp.status_code}: {resp.text[:200]}")
         return resp.json()

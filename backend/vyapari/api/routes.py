@@ -11,7 +11,7 @@ from ..llm.base import LlmError
 from ..speech.base import SpeechError
 
 bp = Blueprint("api", __name__, url_prefix="/api")
-MAX_TEXT = 1000
+MAX_TEXT = 4000
 
 
 class ApiError(Exception):
@@ -60,14 +60,31 @@ def _require_speech(kind: str):
     return engine
 
 
-def _audio_upload():
-    file = request.files.get("audio")
-    if file is None:
+def _audio_uploads() -> list[tuple[bytes, str, str]]:
+    files = request.files.getlist("audio")
+    if not files:
         raise ApiError(400, "no_audio", "Send the recording as multipart field 'audio'.")
-    data = file.read()
-    if not data:
+    clips = []
+    for file in files:
+        data = file.read()
+        if data:
+            clips.append((data, file.filename or "speech.webm", file.mimetype or "audio/webm"))
+    if not clips:
         raise ApiError(400, "empty_audio", "The recording is empty.")
-    return data, file.filename or "speech.webm", file.mimetype or "audio/webm"
+    return clips
+
+
+def _transcribe_clips(clips: list[tuple[bytes, str, str]], language_code: str | None) -> tuple[str, str | None]:
+    stt = _require_speech("stt")
+    texts: list[str] = []
+    detected: str | None = None
+    for data, name, mime in clips:
+        result = stt.transcribe(data, name, mime, language_code)
+        if result.text:
+            texts.append(result.text.strip())
+        if detected is None and result.language_code:
+            detected = result.language_code
+    return " ".join(texts).strip(), detected
 
 
 @bp.get("/health")
@@ -83,9 +100,8 @@ def languages():
 
 @bp.post("/voice/transcribe")
 def transcribe():
-    data, name, mime = _audio_upload()
-    result = _require_speech("stt").transcribe(data, name, mime, _input_language(request.form.get("language")))
-    return jsonify(text=result.text, language=_c().languages.resolve(result.language_code).code)
+    text, detected = _transcribe_clips(_audio_uploads(), _input_language(request.form.get("language")))
+    return jsonify(text=text, language=_c().languages.resolve(detected).code)
 
 
 @bp.post("/voice/speak")
@@ -112,14 +128,14 @@ def agent_turn():
 
 @bp.post("/agent/voice-turn")
 def voice_turn():
-    data, name, mime = _audio_upload()
+    clips = _audio_uploads()
     mode = _mode(request.form.get("mode"))
-    heard = _require_speech("stt").transcribe(data, name, mime, _input_language(request.form.get("input_language")))
-    if not heard.text:
+    heard_text, detected_lang = _transcribe_clips(clips, _input_language(request.form.get("input_language")))
+    if not heard_text:
         raise ApiError(422, "nothing_heard", "I could not hear anything. Please try again.")
-    language = _reply_language(request.form.get("reply_language"), heard.language_code)
-    reply = _c().agent.handle(Utterance(heard.text[:MAX_TEXT], language, mode, _session_id(request.form.get("session_id"))))
-    payload = {"transcript": heard.text, "detected_language": _c().languages.resolve(heard.language_code).code,
+    language = _reply_language(request.form.get("reply_language"), detected_lang)
+    reply = _c().agent.handle(Utterance(heard_text[:MAX_TEXT], language, mode, _session_id(request.form.get("session_id"))))
+    payload = {"transcript": heard_text, "detected_language": _c().languages.resolve(detected_lang).code,
                **reply.to_dict(), "audio": None, "audio_mime": None}
     if mode is Mode.ASSISTANT and _c().tts is not None:
         try:

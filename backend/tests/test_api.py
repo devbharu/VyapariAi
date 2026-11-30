@@ -1,10 +1,12 @@
 import io
 
 import pytest
+import requests
 
 from vyapari.container import build_container
 from vyapari.api import create_app
 from vyapari.db.seed import seed
+from vyapari.speech.sarvam import SarvamSpeechToText
 
 from .fakes import FakeStt, FakeTts, SALE_PLAN, ScriptedLlm, j, settings
 
@@ -60,3 +62,55 @@ def test_missing_audio_and_speech_not_configured(client_factory, tmp_path):
     c.stt = c.tts = None
     resp = create_app(c).test_client().post("/api/voice/transcribe", data=audio(), content_type="multipart/form-data")
     assert resp.status_code == 503
+
+
+def test_voice_turn_combines_multiple_audio_segments(client_factory):
+    class MultiStt(FakeStt):
+        def __init__(self):
+            super().__init__()
+            self.parts = iter(["5 kg rice sold", "to Ramesh on credit"])
+
+        def transcribe(self, audio, filename, mime_type, language_code):
+            self.text = next(self.parts)
+            return super().transcribe(audio, filename, mime_type, language_code)
+
+    client = client_factory(SALE_PLAN, j(reply="Done", title="Sale", view="none"), stt=MultiStt())
+    data = {
+        "audio": [
+            (io.BytesIO(b"seg1"), "speech-1.webm", "audio/webm"),
+            (io.BytesIO(b"seg2"), "speech-2.webm", "audio/webm"),
+        ],
+        "mode": "assistant",
+    }
+    res = client.post("/api/agent/voice-turn", data=data, content_type="multipart/form-data")
+    assert res.status_code == 200
+    assert res.get_json()["transcript"] == "5 kg rice sold to Ramesh on credit"
+
+
+def test_sarvam_retries_transient_ssl_eof_error(tmp_path):
+    class FakeResp:
+        status_code = 200
+        def json(self):
+            return {"transcript": "namaste", "language_code": "hi-IN"}
+
+    class FlakySession:
+        def __init__(self):
+            self.calls = []
+            self.closed = 0
+
+        def close(self):
+            self.closed += 1
+
+        def post(self, url, headers=None, timeout=None, **kwargs):
+            self.calls.append({"url": url, "headers": headers, "timeout": timeout})
+            if len(self.calls) == 1:
+                raise requests.exceptions.SSLError("EOF occurred in violation of protocol (_ssl.c:2417)")
+            return FakeResp()
+
+    sess = FlakySession()
+    stt = SarvamSpeechToText(settings(tmp_path), session=sess, retry_delay_s=0)
+    res = stt.transcribe(b"audio", "speech.webm", "audio/webm", None)
+    assert res.text == "namaste" and res.language_code == "hi-IN"
+    assert len(sess.calls) == 2 and sess.closed == 1
+    assert sess.calls[0]["headers"]["Connection"] == "close"
+    assert sess.calls[0]["timeout"] == 60

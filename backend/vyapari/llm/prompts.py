@@ -100,7 +100,7 @@ class PromptBuilder:
         parts = [
             fence("shop_catalog", json.dumps(catalog, ensure_ascii=False), 8000),
             fence("recent_turns", "\n".join(f"shopkeeper: {u}\nassistant: {a}" for u, a in history) or "(none)"),
-            fence("shopkeeper_said", utterance),
+            fence("shopkeeper_said", utterance, 4000),
         ]
         if previous_attempt:
             parts.append(fence("previous_attempt", previous_attempt))
@@ -111,7 +111,7 @@ class PromptBuilder:
         system = RESPONDER_SYSTEM.format(language=language.name, style=STYLE.get(mode, STYLE["assistant"]))
         user = "\n\n".join(
             [
-                fence("shopkeeper_said", utterance),
+                fence("shopkeeper_said", utterance, 4000),
                 fence("outcome", json.dumps(outcome, ensure_ascii=False, default=str), 8000),
                 fence("changes", json.dumps(changes, ensure_ascii=False, default=str)),
             ]

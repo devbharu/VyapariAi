@@ -85,6 +85,7 @@ describe('Assistant', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start speaking' })); });
     expect(await screen.findByText('Listening. Tap to send.')).toBeTruthy();
+    expect(screen.getByText('0:00 / 5:00')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop and send' })); });
 
     expect(await screen.findByText('100 kilos of rice left.')).toBeTruthy();
@@ -132,6 +133,34 @@ describe('Dashboard and apps', () => {
     open('/integrations');
     expect(await screen.findByText(/Google sign-in is not set up/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Connect Gmail' }).disabled).toBe(true);
+  });
+
+  it('lets the user save Google OAuth Client ID and Secret online to enable Connect', async () => {
+    let configured = false;
+    mockApi({
+      '/api/connectors': () => [
+        { slug: 'gmail', name: 'Gmail', description: 'Email yourself reports.', icon: 'mail', configured, connected: false, account: null, config: {}, configurable: ['allowed_recipients'], tools: [{ slug: 'GMAIL_SEND_EMAIL', description: 'Send an email.', read_only: false }] },
+      ],
+      '/api/connectors/oauth/config': (opts) => {
+        if (opts.method === 'PUT') {
+          configured = true;
+          return { provider: 'google', configured: true, source: 'db', client_id: 'cid-online', has_client_secret: true, client_secret_preview: 'secr********9999', redirect_uri: 'http://localhost:5000/api/connectors/oauth/callback' };
+        }
+        return { provider: 'google', configured, source: configured ? 'db' : 'none', client_id: configured ? 'cid-online' : '', has_client_secret: configured, client_secret_preview: configured ? 'secr********9999' : '', redirect_uri: 'http://localhost:5000/api/connectors/oauth/callback' };
+      },
+    });
+
+    open('/integrations');
+    expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect Gmail' }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Sign in with Google' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Google Client ID'), { target: { value: 'cid-online' } });
+    fireEvent.change(screen.getByLabelText('Google Client Secret'), { target: { value: 'secret-9999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Google credentials' }));
+
+    expect(await screen.findByText(/Google OAuth credentials saved/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Connect Gmail' }).disabled).toBe(false));
   });
 
   it('has a dedicated LLM section with per-provider model selection, masked keys, and history', async () => {

@@ -1,10 +1,128 @@
-import { Check, FileSpreadsheet, Mail, Plug, Plus, Trash2, Unplug } from 'lucide-react';
+import { Check, FileSpreadsheet, KeyRound, Lock, Mail, Plug, Plus, RotateCcw, Trash2, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHead from '../components/ui/PageHead';
 import { useConnectors } from '../context/ConnectorsContext';
 
 const ICONS = { mail: Mail, sheet: FileSpreadsheet };
+
+function GoogleOAuthSetup({ toolkits }) {
+  const { oauthConfig, saveOAuthConfig, clearOAuthConfig } = useConnectors();
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    if (oauthConfig?.client_id) setClientId(oauthConfig.client_id);
+  }, [oauthConfig?.client_id]);
+
+  const googleConfigured = Boolean(oauthConfig?.configured) || toolkits.some((t) => t.configured);
+
+  const onSave = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      const saved = await saveOAuthConfig(clientId.trim(), clientSecret.trim());
+      setClientSecret('');
+      setNotice({ good: true, text: 'Google OAuth credentials saved. You can connect Gmail or Sheets below.' });
+      if (saved?.client_id) setClientId(saved.client_id);
+    } catch (e) {
+      setNotice({ good: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onClear = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const next = await clearOAuthConfig();
+      setClientId(next?.client_id || '');
+      setClientSecret('');
+      setNotice({ good: true, text: 'Cleared saved Google OAuth credentials.' });
+    } catch (e) {
+      setNotice({ good: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const redirectUri = oauthConfig?.redirect_uri || 'http://localhost:5000/api/connectors/oauth/callback';
+
+  return (
+    <section className="oauth-card" aria-labelledby="google-oauth-heading">
+      <div className="oauth-card__head">
+        <span className="app__icon" aria-hidden="true"><KeyRound size={22} /></span>
+        <div>
+          <h3 id="google-oauth-heading" className="app__name">Google OAuth setup</h3>
+          <p className="app__desc">
+            {googleConfigured
+              ? 'Google OAuth Client ID and Secret are configured. You can connect Gmail and Google Sheets below.'
+              : 'Paste your Google Cloud OAuth Client ID and Secret here to enable Connect Gmail and Google Sheets without editing .env.'}
+          </p>
+          <p className="oauth-caption">
+            <Lock size={13} aria-hidden="true" />
+            Stored encrypted in local SQLite · Authorized redirect URI: <code>{redirectUri}</code>
+          </p>
+        </div>
+      </div>
+
+      <form className="oauth-form" onSubmit={onSave}>
+        <div className="oauth-grid">
+          <div className="oauth-field">
+            <label htmlFor="google-client-id">Google Client ID</label>
+            <input
+              id="google-client-id"
+              className="field"
+              type="text"
+              placeholder="1234567890-abc.apps.googleusercontent.com"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              required
+            />
+          </div>
+          <div className="oauth-field">
+            <label htmlFor="google-client-secret">Google Client Secret</label>
+            <input
+              id="google-client-secret"
+              className="field"
+              type="password"
+              autoComplete="new-password"
+              placeholder={
+                oauthConfig?.has_client_secret
+                  ? `Saved (${oauthConfig.client_secret_preview}) — leave blank to keep`
+                  : 'Paste Google Client Secret'
+              }
+              value={clientSecret}
+              onChange={(e) => setClientSecret(e.target.value)}
+              required={!oauthConfig?.has_client_secret}
+            />
+          </div>
+        </div>
+
+        <div className="oauth-actions">
+          <button type="submit" className="btn" disabled={busy || !clientId.trim()}>
+            {busy ? 'Saving...' : 'Save Google credentials'}
+          </button>
+          {oauthConfig?.source === 'db' && (
+            <button type="button" className="btn btn--danger" disabled={busy} onClick={onClear}>
+              <RotateCcw size={15} aria-hidden="true" /> Reset to .env
+            </button>
+          )}
+        </div>
+
+        {notice && (
+          <p className={`notice ${notice.good ? 'notice--good' : 'notice--bad'}`} role="status">
+            {notice.text}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
 
 function Recipients({ app }) {
   const { saveRecipients } = useConnectors();
@@ -121,9 +239,10 @@ export default function IntegrationsPage() {
       {banner && <p className={`notice ${banner.good ? 'notice--good' : 'notice--bad'}`} role="status">{banner.text}</p>}
       {unconfigured && (
         <p className="notice notice--bad">
-          Google sign-in is not set up on the server. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to backend/.env, then restart it.
+          Google sign-in is not set up yet. Paste your Google Client ID and Client Secret below (or add them to backend/.env).
         </p>
       )}
+      <GoogleOAuthSetup toolkits={toolkits} />
       {loading && <p className="loading" aria-busy="true">Loading apps.</p>}
       {error && <p className="notice notice--bad" role="alert">{error}</p>}
       <ul className="apps">

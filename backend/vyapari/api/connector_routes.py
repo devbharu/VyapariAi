@@ -23,6 +23,22 @@ def list_toolkits():
     return jsonify(_svc().list_toolkits(DEFAULT_USER))
 
 
+@bp.get("/oauth/config")
+def get_oauth_config():
+    return jsonify(_svc().oauth_status("google"))
+
+
+@bp.route("/oauth/config", methods=["PUT", "POST"])
+def save_oauth_config():
+    body = request.get_json(silent=True) or {}
+    return jsonify(_svc().save_oauth_credentials("google", body.get("client_id", ""), body.get("client_secret", "")))
+
+
+@bp.delete("/oauth/config")
+def clear_oauth_config():
+    return jsonify(_svc().clear_oauth_credentials("google"))
+
+
 @bp.post("/<slug>/connect")
 def connect(slug: str):
     return jsonify(auth_url=_svc().begin_connect(DEFAULT_USER, slug))

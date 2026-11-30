@@ -40,6 +40,11 @@ class CredentialStore:
                 "config TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT (datetime('now')), "
                 "PRIMARY KEY (user_id, toolkit))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS oauth_clients ("
+                "provider TEXT PRIMARY KEY, client_id TEXT NOT NULL, client_secret_enc BLOB NOT NULL, "
+                "updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+            )
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path)
@@ -82,3 +87,27 @@ class CredentialStore:
     def delete(self, user_id: str, toolkit: str) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM connected_accounts WHERE user_id=? AND toolkit=?", (user_id, toolkit))
+
+    def save_oauth_client(self, provider: str, client_id: str, client_secret: str) -> None:
+        enc = self._cipher.encrypt(client_secret.encode("utf-8"))
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO oauth_clients(provider, client_id, client_secret_enc) VALUES (?,?,?) "
+                "ON CONFLICT(provider) DO UPDATE SET client_id=excluded.client_id, "
+                "client_secret_enc=excluded.client_secret_enc, updated_at=datetime('now')",
+                (provider, client_id, enc),
+            )
+
+    def get_oauth_client(self, provider: str) -> tuple[str, str] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT client_id, client_secret_enc FROM oauth_clients WHERE provider=?",
+                (provider,),
+            ).fetchone()
+        if not row:
+            return None
+        return row[0], self._cipher.decrypt(row[1]).decode("utf-8")
+
+    def delete_oauth_client(self, provider: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM oauth_clients WHERE provider=?", (provider,))

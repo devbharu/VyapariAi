@@ -9,8 +9,15 @@ const COPY = {
   speaking: { label: 'Stop speaking', status: 'Speaking. Tap to stop.', Icon: Volume2 },
 };
 
+function fmtTime(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
 export default function VoiceDock() {
-  const { status, error, toggleRecording, subscribeLevel } = useAssistant();
+  const { status, error, elapsedMs, maxRecordMs, toggleRecording, subscribeLevel } = useAssistant();
   const micRef = useRef(null);
   const { label, status: text, Icon } = COPY[status];
 
@@ -31,6 +38,9 @@ export default function VoiceDock() {
         <Icon size={34} aria-hidden="true" className={status === 'thinking' ? 'mic__spin' : undefined} />
       </button>
       <p className="dock__status" aria-live="polite">{text}</p>
+      {status === 'recording' && (
+        <p className="dock__timer">{fmtTime(elapsedMs)} / {fmtTime(maxRecordMs)}</p>
+      )}
     </div>
   );
 }

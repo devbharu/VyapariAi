@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { AudioPlayer } from '../services/AudioPlayer';
-import { VoiceRecorder } from '../services/VoiceRecorder';
+import { MAX_RECORD_MS, VoiceRecorder } from '../services/VoiceRecorder';
 import { useDashboard } from './DashboardContext';
 import { useSettings } from './SettingsContext';
 
@@ -37,6 +37,7 @@ export function AssistantProvider({ children }) {
   const { prefs, sessionId } = useSettings();
   const { refresh } = useDashboard();
   const [state, dispatch] = useReducer(reducer, initial);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const listeners = useRef(new Set());
   const finishRef = useRef(null);
 
@@ -46,6 +47,7 @@ export function AssistantProvider({ children }) {
       new VoiceRecorder({
         onLevel: (v) => listeners.current.forEach((fn) => fn(v)),
         onAutoStop: () => finishRef.current?.(),
+        onTick: (ms) => setElapsedMs(ms),
       }),
   );
 
@@ -75,9 +77,13 @@ export function AssistantProvider({ children }) {
   const finishRecording = useCallback(async () => {
     dispatch({ type: 'status', status: 'thinking' });
     try {
-      const blob = await recorder.stop();
+      const blobs = await recorder.stopAll();
       const form = new FormData();
-      form.append('audio', blob, `speech.${VoiceRecorder.extension(blob.type)}`);
+      blobs.forEach((blob, idx) => {
+        const ext = VoiceRecorder.extension(blob.type);
+        const name = blobs.length === 1 ? `speech.${ext}` : `speech-${idx + 1}.${ext}`;
+        form.append('audio', blob, name);
+      });
       form.append('mode', prefs.mode);
       form.append('input_language', prefs.inputLanguage);
       form.append('reply_language', prefs.replyLanguage);
@@ -148,6 +154,8 @@ export function AssistantProvider({ children }) {
   const value = useMemo(
     () => ({
       ...state,
+      elapsedMs,
+      maxRecordMs: MAX_RECORD_MS,
       activeArtifact,
       micSupported: VoiceRecorder.supported(),
       toggleRecording,
@@ -156,7 +164,7 @@ export function AssistantProvider({ children }) {
       selectArtifact: (key) => dispatch({ type: 'select', key }),
       closePanel: () => dispatch({ type: 'closePanel' }),
     }),
-    [state, activeArtifact, toggleRecording, sendText, subscribeLevel],
+    [state, elapsedMs, activeArtifact, toggleRecording, sendText, subscribeLevel],
   );
   return <AssistantContext.Provider value={value}>{children}</AssistantContext.Provider>;
 }

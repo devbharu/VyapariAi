@@ -7,7 +7,7 @@ from typing import Any
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from .base import ConnectorError, ConnectorHttpError, HttpClient, ToolContext, ToolInputError, validate_arguments
-from .oauth import OAuthProvider
+from .oauth import OAuthProvider, google_provider
 from .registry import ConnectorRegistry
 from .store import ConnectedAccount, CredentialStore
 
@@ -36,11 +36,57 @@ class ConnectorService:
         self._states = URLSafeTimedSerializer(state_secret, salt="vyapari-oauth")
 
     # ---- account lifecycle -------------------------------------------------
+    def _provider(self, name: str) -> OAuthProvider | None:
+        saved = self._store.get_oauth_client(name)
+        if saved and name == "google":
+            return google_provider(saved[0], saved[1])
+        return self._providers.get(name)
+
+    def oauth_status(self, provider_name: str = "google") -> dict:
+        saved = self._store.get_oauth_client(provider_name)
+        env_provider = self._providers.get(provider_name)
+        if saved:
+            cid, secret = saved
+            source = "db"
+        elif env_provider and env_provider.configured:
+            cid, secret = env_provider.client_id, env_provider.client_secret
+            source = "env"
+        else:
+            cid, secret = "", ""
+            source = "none"
+        return {
+            "provider": provider_name,
+            "configured": bool(cid and secret),
+            "source": source,
+            "client_id": cid,
+            "has_client_secret": bool(secret),
+            "client_secret_preview": _mask(secret),
+            "redirect_uri": self._redirect_uri,
+        }
+
+    def save_oauth_credentials(self, provider_name: str, client_id: str, client_secret: str) -> dict:
+        if provider_name != "google":
+            raise ConnectorError(f"Unsupported OAuth provider: {provider_name}")
+        cid = str(client_id or "").strip()
+        secret = str(client_secret or "").strip()
+        if not secret:
+            saved = self._store.get_oauth_client(provider_name)
+            if saved:
+                secret = saved[1]
+        if not cid or not secret:
+            raise ConnectorError("Enter both Google Client ID and Client Secret.")
+        self._store.save_oauth_client(provider_name, cid, secret)
+        return self.oauth_status(provider_name)
+
+    def clear_oauth_credentials(self, provider_name: str = "google") -> dict:
+        self._store.delete_oauth_client(provider_name)
+        return self.oauth_status(provider_name)
+
     def list_toolkits(self, user_id: str = DEFAULT_USER) -> list[dict]:
         items = []
         for c in self.registry.connectors():
             account = self._store.get(user_id, c.slug)
-            provider = self._providers.get(c.provider)
+            provider = self._provider(c.provider)
             items.append({
                 "slug": c.slug, "name": c.name, "description": c.description, "icon": c.icon,
                 "configured": bool(provider and provider.configured), "connected": account is not None,
@@ -52,6 +98,15 @@ class ConnectorService:
         return items
 
     def begin_connect(self, user_id: str, slug: str) -> str:
+        if slug == "google":
+            provider = self._provider("google")
+            if provider is None or not provider.configured:
+                raise ConnectorError("Google is not set up on this server (missing OAuth client credentials).")
+            scopes = tuple(dict.fromkeys(
+                s for c in self.registry.connectors() if c.provider == "google" for s in c.scopes
+            ))
+            state = self._states.dumps({"u": user_id, "t": "google"})
+            return provider.authorization_url(scopes, self._redirect_uri, state)
         connector, provider = self._connector_and_provider(slug)
         state = self._states.dumps({"u": user_id, "t": slug})
         return provider.authorization_url(connector.scopes, self._redirect_uri, state)
@@ -62,6 +117,17 @@ class ConnectorService:
         except (BadSignature, SignatureExpired) as exc:
             raise ConnectorError("The connection attempt expired. Please try again.") from exc
         slug, user_id = payload["t"], payload["u"]
+        if slug == "google":
+            provider = self._provider("google")
+            if provider is None or not provider.configured:
+                raise ConnectorError("Google is not set up on this server (missing OAuth client credentials).")
+            tokens = provider.exchange_code(self._http, code, self._redirect_uri)
+            label = provider.account_label(self._http, tokens.access_token)
+            for c in self.registry.connectors():
+                if c.provider == "google":
+                    existing = self._store.get(user_id, c.slug)
+                    self._store.save(ConnectedAccount(user_id, c.slug, label, tokens, existing.config if existing else {}))
+            return slug
         _, provider = self._connector_and_provider(slug)
         tokens = provider.exchange_code(self._http, code, self._redirect_uri)
         label = provider.account_label(self._http, tokens.access_token)
@@ -70,6 +136,11 @@ class ConnectorService:
         return slug
 
     def disconnect(self, user_id: str, slug: str) -> None:
+        if slug == "google":
+            for c in self.registry.connectors():
+                if c.provider == "google":
+                    self._store.delete(user_id, c.slug)
+            return
         self._store.delete(user_id, slug)
 
     def update_config(self, user_id: str, slug: str, values: dict) -> dict:
@@ -86,7 +157,7 @@ class ConnectorService:
         connector = self.registry.connector(slug)
         if connector is None:
             raise ConnectorError(f"Unknown app: {slug}")
-        provider = self._providers.get(connector.provider)
+        provider = self._provider(connector.provider)
         if provider is None or not provider.configured:
             raise ConnectorError(f"{connector.name} is not set up on this server (missing OAuth client credentials).")
         return connector, provider
@@ -131,7 +202,9 @@ class ConnectorSession:
         account = self._svc._store.get(self._user, spec.toolkit)
         if account is None:
             return ToolResult("needs_connection", toolkit=spec.toolkit, tool=slug)
-        provider = self._svc._providers[connector.provider]
+        provider = self._svc._provider(connector.provider)
+        if provider is None or not provider.configured:
+            return ToolResult("failed", error=f"{connector.name} OAuth client credentials are missing.", toolkit=spec.toolkit, tool=slug)
         try:
             data = self._run(connector, spec, account, provider, arguments)
         except ToolInputError as exc:
@@ -152,3 +225,11 @@ class ConnectorSession:
             if exc.status == 401:  # token revoked or stale: refresh once and retry
                 return attempt(True)
             raise
+
+
+def _mask(secret: str) -> str:
+    if not secret:
+        return ""
+    if len(secret) <= 8:
+        return "*" * max(8, len(secret))
+    return f"{secret[:4]}********{secret[-4:]}"

@@ -48,6 +48,7 @@
 }
 .dock__error { width: 100%; max-width: 520px; }
 .dock__status { font-weight: 600; color: var(--ink-2); min-height: 1.5em; }
+.dock__timer { font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-top: -4px; }
 
 .mic {
   --level: 0; width: 88px; height: 88px; border-radius: 50%; border: 0; background: var(--blue); color: #fff;
