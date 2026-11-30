@@ -87,6 +87,11 @@ def _transcribe_clips(clips: list[tuple[bytes, str, str]], language_code: str | 
     return " ".join(texts).strip(), detected
 
 
+@bp.get("/ping")
+def api_ping():
+    return jsonify(status="ok", message="pong")
+
+
 @bp.get("/health")
 def health():
     c = _c()

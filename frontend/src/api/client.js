@@ -6,9 +6,15 @@ export class ApiError extends Error {
   }
 }
 
+function normalizeBase(raw) {
+  const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+}
+
 export class ApiClient {
-  constructor(base = import.meta.env.VITE_API_URL || '/api') {
-    this.base = base.replace(/\/$/, '');
+  constructor(base = import.meta.env.VITE_API_URL) {
+    this.base = normalizeBase(base);
   }
 
   async #request(path, options = {}) {

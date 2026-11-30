@@ -144,3 +144,11 @@ def test_seed_demo_endpoint_is_idempotent(tmp_path):
 
     second = http.post("/api/dashboard/seed").get_json()
     assert second == {"seeded": False, "products": 8, "customers": 3}
+
+    cleared = http.post("/api/dashboard/clear").get_json()
+    assert cleared == {"cleared": True}
+    assert http.get("/api/dashboard/inventory").get_json() == []
+    assert http.get("/api/dashboard/credit").get_json() == []
+
+    reseeded = http.post("/api/dashboard/seed").get_json()
+    assert reseeded == {"seeded": True, "products": 8, "customers": 3}

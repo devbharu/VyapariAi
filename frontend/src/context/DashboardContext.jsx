@@ -11,7 +11,12 @@ export function DashboardProvider({ children }) {
     refresh();
     return result;
   }, [refresh]);
-  const value = useMemo(() => ({ version, refresh, seedDemo }), [version, refresh, seedDemo]);
+  const clearDb = useCallback(async () => {
+    const result = await api.post('/dashboard/clear');
+    refresh();
+    return result;
+  }, [refresh]);
+  const value = useMemo(() => ({ version, refresh, seedDemo, clearDb }), [version, refresh, seedDemo, clearDb]);
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }
 

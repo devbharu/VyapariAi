@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flask import Flask
+from flask import Flask, jsonify
 from flask_cors import CORS
 
 from ..config import Settings
@@ -21,4 +21,9 @@ def create_app(container: Container | None = None) -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(connectors_bp)
     app.register_blueprint(llm_bp)
+
+    @app.get("/ping")
+    def ping():
+        return jsonify(status="ok", message="pong")
+
     return app

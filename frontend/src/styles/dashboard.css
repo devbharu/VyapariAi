@@ -1,6 +1,6 @@
 .dash { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100%; }
 .dash__side { background: var(--sheet); border-right: 1px solid var(--rule-strong); padding: 22px 12px; display: flex; flex-direction: column; }
-.dash__demo { margin-top: auto; padding: 16px 6px 0; border-top: 1px solid var(--rule); }
+.dash__demo { margin-top: auto; padding: 16px 6px 0; border-top: 1px solid var(--rule); display: grid; gap: 8px; }
 .dash__demo-btn { width: 100%; justify-content: center; font-size: var(--text-sm); min-height: 40px; }
 .dash__demo-note { margin-top: 8px; font-size: var(--text-sm); color: var(--ink-2); }
 .empty-actions { margin-top: 12px; }

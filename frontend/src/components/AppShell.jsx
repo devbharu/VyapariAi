@@ -1,10 +1,9 @@
-import { Cpu, LayoutDashboard, Mic, Plug } from 'lucide-react';
+import { LayoutDashboard, Mic, Plug } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 
 const LINKS = [
   { to: '/assistant', label: 'Assistant', Icon: Mic },
   { to: '/dashboard', label: 'My shop', Icon: LayoutDashboard },
-  { to: '/llm', label: 'LLM', Icon: Cpu },
   { to: '/integrations', label: 'Apps', Icon: Plug },
 ];
 

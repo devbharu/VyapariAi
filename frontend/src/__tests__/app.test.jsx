@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { ApiClient } from '../api/client';
 
 const LANGS = [
   ['hi-IN', 'Hindi', 'हिन्दी'], ['kn-IN', 'Kannada', 'ಕನ್ನಡ'], ['en-IN', 'English', 'English'], ['ta-IN', 'Tamil', 'தமிழ்'],
@@ -114,7 +115,10 @@ describe('Dashboard and apps', () => {
   beforeEach(() => mockApi());
 
   it('shows today as a ledger with rupee formatting and attention lists', async () => {
-    mockApi({ '/api/dashboard/seed': () => ({ seeded: true, products: 8, customers: 3 }) });
+    mockApi({
+      '/api/dashboard/seed': () => ({ seeded: true, products: 8, customers: 3 }),
+      '/api/dashboard/clear': () => ({ cleared: true }),
+    });
     open('/dashboard');
     const ledger = within(await screen.findByLabelText("Today's figures"));
     expect(ledger.getByText('₹300.00')).toBeTruthy();                // sales
@@ -127,6 +131,13 @@ describe('Dashboard and apps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Load demo data' }));
     expect(await screen.findByText('Loaded 8 demo items & 3 customers.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear DB' }));
+    expect(await screen.findByText('Cleared shop database.')).toBeTruthy();
+
+    expect(new ApiClient('').base).toBe('/api');
+    expect(new ApiClient('https://vyapari-api.onrender.com/').base).toBe('https://vyapari-api.onrender.com/api');
+    expect(new ApiClient('https://vyapari-api.onrender.com/api').base).toBe('https://vyapari-api.onrender.com/api');
   });
 
   it('warns when Google sign-in is not configured and disables Connect', async () => {
@@ -161,72 +172,5 @@ describe('Dashboard and apps', () => {
 
     expect(await screen.findByText(/Google OAuth credentials saved/)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Connect Gmail' }).disabled).toBe(false));
-  });
-
-  it('has a dedicated LLM section with per-provider model selection, masked keys, and history', async () => {
-    const providers = [
-      { id: 'groq', name: 'Groq', is_known: true, free_tier: true, requires_api_key: true, default_base_url: '', default_model: 'groq/llama-3.3-70b-versatile', suggested_models: ['groq/llama-3.3-70b-versatile', 'groq/openai/gpt-oss-120b'], hint: 'Free tier' },
-      { id: 'openai_compatible', name: 'Custom OpenAI-compatible', is_known: false, free_tier: false, requires_api_key: false, default_base_url: 'http://localhost:20128/v1', default_model: 'auto', suggested_models: ['auto'], hint: 'Custom' },
-    ];
-    let state = {
-      active: { source: 'omniroute', provider: 'omniroute', effective_model: 'auto', api_key_preview: '', configured: true },
-      keys: [],
-      history: [],
-    };
-    mockApi({
-      '/api/llm/providers': () => providers,
-      '/api/llm/keys': (opts) => {
-        if (opts.method === 'POST') {
-          const sent = JSON.parse(opts.body);
-          state = {
-            active: { source: 'ui', active_key_id: 'k1', provider: sent.provider, effective_model: sent.model, api_key_preview: 'gsk_********9999', configured: true },
-            keys: [{ id: 'k1', provider: sent.provider, provider_name: 'Groq', effective_model: sent.model, api_key_masked: 'gsk_********9999', is_active: true, created_at: '2026-11-30 18:40:00', last_used_at: '2026-11-30 18:40:00' }],
-            history: [{ id: 1, key_id: 'k1', event: 'added', provider: sent.provider, provider_name: 'Groq', model: sent.model, api_key_masked: 'gsk_********9999', detail: '', created_at: '2026-11-30 18:40:00' }],
-          };
-        }
-        return state;
-      },
-      '/api/llm/keys/k1': (opts) => {
-        if (opts.method === 'DELETE') {
-          state = {
-            active: { source: 'omniroute', provider: 'omniroute', effective_model: 'auto', api_key_preview: '', configured: true },
-            keys: [],
-            history: [
-              { id: 2, key_id: 'k1', event: 'deleted', provider: 'groq', provider_name: 'Groq', model: 'groq/openai/gpt-oss-120b', api_key_masked: 'gsk_********9999', detail: '', created_at: '2026-11-30 18:41:00' },
-              ...state.history,
-            ],
-          };
-        }
-        return state;
-      },
-    });
-
-    open('/llm');
-    expect(await screen.findByLabelText('Provider')).toBeTruthy();
-    expect(screen.getByText(/Stored in local SQLite — API keys are encrypted at rest/)).toBeTruthy();
-    expect(screen.getByText(/Encrypted in local SQLite/)).toBeTruthy();
-    // Known provider shows Model select dropdown and hides Base URL
-    expect(screen.getByLabelText('Model').tagName).toBe('SELECT');
-    expect(screen.queryByLabelText(/Base URL/)).toBeNull();
-    expect(screen.getByLabelText(/API key/, { selector: 'input' }).getAttribute('type')).toBe('password');
-
-    // Switching to Custom shows free-text Model name and Base URL inputs
-    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'openai_compatible' } });
-    expect(screen.getByLabelText('Model name')).toBeTruthy();
-    expect(screen.getByLabelText(/Base URL/)).toBeTruthy();
-
-    // Switch back to Groq, select a Groq model from dropdown, enter API key, and add
-    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'groq' } });
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'groq/openai/gpt-oss-120b' } });
-    fireEvent.change(screen.getByLabelText(/API key/, { selector: 'input' }), { target: { value: 'gsk_secret_9999' } });
-    fireEvent.click(screen.getByRole('button', { name: /Add & Activate/ }));
-
-    expect(await screen.findByText(/Added and activated groq\/openai\/gpt-oss-120b/)).toBeTruthy();
-    expect(screen.getAllByText('gsk_********9999').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('Added')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Groq key' }));
-    expect(await screen.findByText('API key removed from database.')).toBeTruthy();
-    expect(screen.getByText('Deleted')).toBeTruthy();
   });
 });

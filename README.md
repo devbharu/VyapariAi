@@ -9,9 +9,9 @@ Speak a sale, an expense, a payment or a question; the assistant records it or a
 |------|-------|-------|
 | Backend core | SQLite, LLM-written SQL with a safety layer, Sarvam STT/TTS, LiteLLM plug-and-play + OmniRoute, agent, REST API | 46 |
 | Connectors | Composio-style framework built from scratch: Gmail and Google Sheets, OAuth, encrypted tokens & OAuth credentials | 22 |
-| Frontend | React + Context API: voice assistant, shop dashboard with demo seed, dedicated LLM key manager, connected apps | 8 |
+| Frontend | React + Context API: voice assistant, shop dashboard with demo seed, connected apps | 7 |
 
-Backend: `python -m pytest` (68 tests). Frontend: `npm test` (8 tests).
+Backend: `python -m pytest` (68 tests). Frontend: `npm test` (7 tests).
 
 ## Run
 
@@ -20,13 +20,13 @@ git clone https://github.com/devbharu/VyapariAi.git
 cd VyapariAi
 
 # terminal 1 (optional): local LLM via Ollama or OmniRoute
-#   Or plug in a free Groq / Google Gemini / OpenRouter API key in backend/.env or the LLM page!
+#   Or plug in a free Groq / Google Gemini / OpenRouter API key in backend/.env!
 
 # terminal 2: backend
 cd backend
 python3 -m venv venv
 ./venv/bin/pip install -r requirements.txt
-cp .env.example .env          # add LLM_* / SARVAM_API_KEY (or configure LLM & Google OAuth in the UI)
+cp .env.example .env          # add LLM_* / SARVAM_API_KEY (and Google OAuth in .env or Apps UI)
 ./venv/bin/python seed_demo.py # optional demo data (or click "Load demo data" in My shop)
 ./venv/bin/python app.py      # http://localhost:6001
 
@@ -110,7 +110,7 @@ src/
   services/    VoiceRecorder (MediaRecorder + level meter + 25s segmentation), AudioPlayer
   context/     Settings, Assistant, Dashboard, Connectors providers
   components/  assistant/ (mic dock, turns, pickers), artifacts/, charts/, ui/
-  pages/       AssistantPage, DashboardPage + dashboard/*, LlmPage, IntegrationsPage
+  pages/       AssistantPage, DashboardPage + dashboard/*, IntegrationsPage
   styles/      tokens.css (design tokens) + one stylesheet per area
 ```
 
@@ -141,5 +141,5 @@ Clone, set up, and verify the Vyapari AI project end-to-end:
 
 4. Start the app:
    - Start the backend (`cd backend && ./venv/bin/python app.py` on http://localhost:6001) and frontend (`cd frontend && npm run dev` on http://localhost:5173).
-   - Tell me the running URLs, which keys still need to be added if missing (`SARVAM_API_KEY` in `backend/.env` for voice STT/TTS, an LLM provider + API key on the `/llm` page or in `backend/.env`, and optional Google OAuth Client ID/Secret on `/integrations`), and remind me never to commit `.env` or `backend/data/`.
+   - Tell me the running URLs, which keys still need to be added if missing (`SARVAM_API_KEY` and `LLM_PROVIDER` / `LLM_MODEL` / `LLM_API_KEY` in `backend/.env`, plus optional Google OAuth Client ID/Secret on `/integrations` or in `backend/.env`), and remind me never to commit `.env` or `backend/data/`.
 ```

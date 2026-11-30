@@ -1,4 +1,4 @@
-import { Database, HandCoins, LayoutDashboard, Package, Receipt, Wallet } from 'lucide-react';
+import { Database, HandCoins, LayoutDashboard, Package, Receipt, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useDashboard } from '../context/DashboardContext';
@@ -12,7 +12,7 @@ const SECTIONS = [
 ];
 
 export default function DashboardPage() {
-  const { seedDemo } = useDashboard();
+  const { seedDemo, clearDb } = useDashboard();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
 
@@ -26,6 +26,19 @@ export default function DashboardPage() {
           ? `Loaded ${res.products} demo items & ${res.customers} customers.`
           : `Shop already has ${res.products} items.`,
       );
+    } catch (e) {
+      setStatus(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onClear = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await clearDb();
+      setStatus('Cleared shop database.');
     } catch (e) {
       setStatus(e.message);
     } finally {
@@ -48,7 +61,11 @@ export default function DashboardPage() {
         <div className="dash__demo">
           <button type="button" className="btn btn--quiet dash__demo-btn" disabled={busy} onClick={onSeed}>
             <Database size={16} aria-hidden="true" />
-            {busy ? 'Loading...' : 'Load demo data'}
+            {busy ? 'Working...' : 'Load demo data'}
+          </button>
+          <button type="button" className="btn btn--danger dash__demo-btn" disabled={busy} onClick={onClear}>
+            <Trash2 size={16} aria-hidden="true" />
+            Clear DB
           </button>
           {status && <p className="dash__demo-note" role="status">{status}</p>}
         </div>

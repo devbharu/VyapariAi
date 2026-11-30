@@ -29,6 +29,8 @@ def test_languages_and_health(client_factory):
     langs = client.get("/api/languages").get_json()
     assert {"hi-IN", "kn-IN", "en-IN", "ta-IN", "te-IN"} <= {l["code"] for l in langs} and len(langs) == 11
     assert client.get("/api/health").get_json() == {"status": "ok", "speech": True}
+    assert client.get("/ping").get_json() == {"status": "ok", "message": "pong"}
+    assert client.get("/api/ping").get_json() == {"status": "ok", "message": "pong"}
 
 
 def test_text_turn_and_validation(client_factory):

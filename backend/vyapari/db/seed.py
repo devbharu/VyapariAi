@@ -38,3 +38,24 @@ def seed(db: Database) -> dict:
         return {"seeded": True, "products": len(PRODUCTS), "customers": len(CUSTOMERS)}
     finally:
         conn.close()
+
+
+def clear(db: Database) -> dict:
+    """Remove all shop records from vyapari.db (leaving connected apps intact)."""
+    conn = db.connect_trusted()
+    try:
+        for table in (
+            "sale_items",
+            "stock_movements",
+            "credit_ledger",
+            "sales",
+            "expenses",
+            "products",
+            "customers",
+            "audit_log",
+        ):
+            conn.execute(f"DELETE FROM {table}")
+        conn.commit()
+        return {"cleared": True}
+    finally:
+        conn.close()
