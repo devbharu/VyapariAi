@@ -17,11 +17,13 @@ PRODUCTS = [
 CUSTOMERS = [("Ramesh", "9800000001"), ("Lakshmi", "9800000002"), ("Manjunath", "9800000003")]
 
 
-def seed(db: Database) -> None:
+def seed(db: Database) -> dict:
     conn = db.connect_trusted()
     try:
-        if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]:
-            return
+        prod_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+        if prod_count:
+            cust_count = conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+            return {"seeded": False, "products": prod_count, "customers": cust_count}
         for name, aliases, unit, cost, sell, reorder, stock in PRODUCTS:
             cur = conn.execute(
                 "INSERT INTO products(name, aliases, unit, cost_price, sell_price, reorder_level) VALUES (?,?,?,?,?,?)",
@@ -33,5 +35,6 @@ def seed(db: Database) -> None:
             )
         conn.executemany("INSERT INTO customers(name, phone) VALUES (?,?)", CUSTOMERS)
         conn.commit()
+        return {"seeded": True, "products": len(PRODUCTS), "customers": len(CUSTOMERS)}
     finally:
         conn.close()

@@ -35,10 +35,16 @@ class Settings:
     google_client_secret: str = ""
     public_api_url: str = "http://localhost:5000"
     frontend_url: str = "http://localhost:5173"
+    llm_provider: str = ""
+    llm_model: str = ""
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    llm_fallback_models: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ.get
+        fallbacks = tuple(m.strip() for m in env("LLM_FALLBACK_MODELS", "").split(",") if m.strip())
         return cls(
             db_path=Path(env("VYAPARI_DB_PATH", "./data/vyapari.db")),
             omniroute_base_url=env("OMNIROUTE_BASE_URL", "http://localhost:20128/v1").rstrip("/"),
@@ -60,4 +66,9 @@ class Settings:
             google_client_secret=env("GOOGLE_CLIENT_SECRET", ""),
             public_api_url=env("PUBLIC_API_URL", "http://localhost:5000").rstrip("/"),
             frontend_url=env("FRONTEND_URL", "http://localhost:5173").rstrip("/"),
+            llm_provider=env("LLM_PROVIDER", "").strip().lower(),
+            llm_model=env("LLM_MODEL", "").strip(),
+            llm_api_key=env("LLM_API_KEY", "").strip(),
+            llm_base_url=env("LLM_BASE_URL", "").strip().rstrip("/"),
+            llm_fallback_models=fallbacks,
         )

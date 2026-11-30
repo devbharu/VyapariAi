@@ -7,11 +7,11 @@ Speak a sale, an expense, a payment or a question; the assistant records it or a
 
 | Part | Scope | Tests |
 |------|-------|-------|
-| Backend core | SQLite, LLM-written SQL with a safety layer, Sarvam STT/TTS, OmniRoute LLM, agent, REST API | 35 |
+| Backend core | SQLite, LLM-written SQL with a safety layer, Sarvam STT/TTS, LiteLLM plug-and-play + OmniRoute, agent, REST API | 42 |
 | Connectors | Composio-style framework built from scratch: Gmail and Google Sheets, OAuth, encrypted tokens | 20 |
-| Frontend | React + Context API: voice assistant, shop dashboard with its own sidebar, connected apps | 6 |
+| Frontend | React + Context API: voice assistant, shop dashboard with its own sidebar, connected apps & LLM setup | 7 |
 
-Backend: `python -m pytest` (55 tests). Frontend: `npm test` (6 tests).
+Backend: `python -m pytest` (62 tests). Frontend: `npm test` (7 tests).
 
 ## Run
 

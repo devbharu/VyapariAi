@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify, request
 
+from ..db.seed import seed
+
 bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 
 
@@ -54,3 +56,8 @@ def sales():
 @bp.get("/expenses")
 def expenses():
     return jsonify(_repo().expenses(_int("limit", 30)))
+
+
+@bp.post("/seed")
+def seed_demo():
+    return jsonify(seed(current_app.extensions["container"].database))

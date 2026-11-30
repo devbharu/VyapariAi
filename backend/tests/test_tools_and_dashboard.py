@@ -131,3 +131,16 @@ def test_connector_endpoints(client):
     back = http.get("/api/connectors/oauth/callback?code=x&state=bad")
     assert back.status_code == 302 and "/integrations?error=" in back.headers["Location"]
     assert http.patch("/api/connectors/gmail/config", json={"allowed_recipients": []}).status_code == 400  # not connected
+
+
+def test_seed_demo_endpoint_is_idempotent(tmp_path):
+    c = build_container(settings(tmp_path), llm=ScriptedLlm(), stt=FakeStt(), tts=FakeTts())
+    http = create_app(c).test_client()
+    assert http.get("/api/dashboard/inventory").get_json() == []
+
+    first = http.post("/api/dashboard/seed").get_json()
+    assert first == {"seeded": True, "products": 8, "customers": 3}
+    assert len(http.get("/api/dashboard/inventory").get_json()) == 8
+
+    second = http.post("/api/dashboard/seed").get_json()
+    assert second == {"seeded": False, "products": 8, "customers": 3}

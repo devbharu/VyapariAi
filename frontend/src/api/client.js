@@ -42,6 +42,13 @@ export class ApiClient {
       body: JSON.stringify(json ?? {}),
     });
   }
+  put(path, json) {
+    return this.#request(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(json ?? {}),
+    });
+  }
   postForm(path, formData) { return this.#request(path, { method: 'POST', body: formData }); }
 }
 

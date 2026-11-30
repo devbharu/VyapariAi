@@ -7,6 +7,7 @@ import { SettingsProvider } from './context/SettingsContext';
 import AssistantPage from './pages/AssistantPage';
 import DashboardPage from './pages/DashboardPage';
 import IntegrationsPage from './pages/IntegrationsPage';
+import LlmPage from './pages/LlmPage';
 import Credit from './pages/dashboard/Credit';
 import Expenses from './pages/dashboard/Expenses';
 import Inventory from './pages/dashboard/Inventory';
@@ -32,6 +33,7 @@ export default function App() {
                     <Route path="credit" element={<Credit />} />
                     <Route path="expenses" element={<Expenses />} />
                   </Route>
+                  <Route path="llm" element={<LlmPage />} />
                   <Route path="integrations" element={<IntegrationsPage />} />
                   <Route path="*" element={<Navigate to="/assistant" replace />} />
                 </Route>

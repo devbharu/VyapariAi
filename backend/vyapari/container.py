@@ -21,7 +21,7 @@ from .connectors.store import CredentialStore
 from .dashboard import DashboardRepository
 from .db.database import Database
 from .llm.base import LlmClient
-from .llm.omniroute import OmniRouteClient
+from .llm.manager import DynamicLlmClient, LlmConfigStore, LlmManager
 from .llm.prompts import PromptBuilder
 from .speech.base import SpeechError, SpeechToText, TextToSpeech
 from .speech.languages import LanguageRegistry
@@ -39,6 +39,14 @@ class Container:
     connectors: ConnectorService
     stt: SpeechToText | None
     tts: TextToSpeech | None
+    llm_manager: LlmManager | None = None
+
+
+def build_llm_manager(settings: Settings) -> LlmManager:
+    from cryptography.fernet import Fernet
+
+    key = load_key(settings.credential_key, settings.connections_db_path.parent / "credential.key")
+    return LlmManager(settings, LlmConfigStore(settings.connections_db_path, Fernet(key)))
 
 
 def build_connector_service(settings: Settings, http: HttpClient | None = None) -> ConnectorService:
@@ -55,20 +63,23 @@ def build_connector_service(settings: Settings, http: HttpClient | None = None) 
 
 
 def build_container(settings: Settings, *, llm: LlmClient | None = None, stt: SpeechToText | None = None,
-                    tts: TextToSpeech | None = None, connectors: ConnectorService | None = None) -> Container:
+                    tts: TextToSpeech | None = None, connectors: ConnectorService | None = None,
+                    llm_manager: LlmManager | None = None) -> Container:
     database = Database(settings.db_path)
     database.initialise()
     connectors = connectors or build_connector_service(settings)
+    llm_manager = llm_manager or build_llm_manager(settings)
     executor = SafeSqlExecutor(database, settings.sql_max_rows, settings.sql_timeout_ms)
     agent = VyapariAgent(
-        llm=llm or OmniRouteClient(settings), executor=executor, prompts=PromptBuilder(), parser=PlanParser(),
+        llm=llm or DynamicLlmClient(llm_manager), executor=executor, prompts=PromptBuilder(), parser=PlanParser(),
         catalog=CatalogRepository(database), audit=AuditRepository(database), artifacts=ArtifactBuilder(),
         memory=SessionMemory(), connectors=connectors,
     )
     return Container(settings, database, LanguageRegistry(settings.default_language), agent,
                      DashboardRepository(database), connectors,
                      stt if stt is not None else _optional(SarvamSpeechToText, settings),
-                     tts if tts is not None else _optional(SarvamTextToSpeech, settings))
+                     tts if tts is not None else _optional(SarvamTextToSpeech, settings),
+                     llm_manager)
 
 
 def _optional(factory, settings):

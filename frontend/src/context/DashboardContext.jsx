@@ -6,7 +6,12 @@ const DashboardContext = createContext(null);
 export function DashboardProvider({ children }) {
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
-  const value = useMemo(() => ({ version, refresh }), [version, refresh]);
+  const seedDemo = useCallback(async () => {
+    const result = await api.post('/dashboard/seed');
+    refresh();
+    return result;
+  }, [refresh]);
+  const value = useMemo(() => ({ version, refresh, seedDemo }), [version, refresh, seedDemo]);
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }
 

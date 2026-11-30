@@ -3,16 +3,32 @@ import { useMemo, useState } from 'react';
 import Async from '../../components/ui/Async';
 import EmptyState from '../../components/ui/EmptyState';
 import PageHead from '../../components/ui/PageHead';
-import { useDashboardResource } from '../../context/DashboardContext';
+import { useDashboard, useDashboardResource } from '../../context/DashboardContext';
 import { money, quantity } from '../../lib/format';
 
 export default function Inventory() {
   const state = useDashboardResource('inventory');
+  const { seedDemo } = useDashboard();
   const [query, setQuery] = useState('');
+  const [seeding, setSeeding] = useState(false);
+  const [seedMsg, setSeedMsg] = useState(null);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (state.data || []).filter((r) => !q || `${r.name} ${r.aliases}`.toLowerCase().includes(q));
   }, [state.data, query]);
+
+  const onSeed = async () => {
+    setSeeding(true);
+    setSeedMsg(null);
+    try {
+      const res = await seedDemo();
+      if (!res.seeded) setSeedMsg(`Shop already has ${res.products} items.`);
+    } catch (e) {
+      setSeedMsg(e.message);
+    } finally {
+      setSeeding(false);
+    }
+  };
 
   return (
     <>
@@ -20,7 +36,13 @@ export default function Inventory() {
       <Async state={state}>
         {(all) => all.length === 0 ? (
           <EmptyState title="No items yet" action={{ to: '/assistant', label: 'Open the assistant' }}>
-            Say the name, unit and price of an item to add it, for example "add jaggery, sold per kilo at 70 rupees".
+            Say the name, unit and price of an item to add it, for example "add jaggery, sold per kilo at 70 rupees", or load the sample kirana catalog.
+            <div className="empty-actions">
+              <button type="button" className="btn btn--quiet" disabled={seeding} onClick={onSeed}>
+                {seeding ? 'Loading...' : 'Load demo data'}
+              </button>
+              {seedMsg && <p className="dash__demo-note" role="status">{seedMsg}</p>}
+            </div>
           </EmptyState>
         ) : (
           <>

@@ -8,6 +8,7 @@ import './styles/assistant.css';
 import './styles/artifacts.css';
 import './styles/dashboard.css';
 import './styles/integrations.css';
+import './styles/llm.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

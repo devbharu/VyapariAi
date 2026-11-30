@@ -1,5 +1,7 @@
-import { HandCoins, LayoutDashboard, Package, Receipt, Wallet } from 'lucide-react';
+import { Database, HandCoins, LayoutDashboard, Package, Receipt, Wallet } from 'lucide-react';
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { useDashboard } from '../context/DashboardContext';
 
 const SECTIONS = [
   { to: 'overview', label: 'Today', Icon: LayoutDashboard },
@@ -10,6 +12,27 @@ const SECTIONS = [
 ];
 
 export default function DashboardPage() {
+  const { seedDemo } = useDashboard();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+
+  const onSeed = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const res = await seedDemo();
+      setStatus(
+        res.seeded
+          ? `Loaded ${res.products} demo items & ${res.customers} customers.`
+          : `Shop already has ${res.products} items.`,
+      );
+    } catch (e) {
+      setStatus(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="dash">
       <aside className="dash__side">
@@ -22,6 +45,13 @@ export default function DashboardPage() {
             </NavLink>
           ))}
         </nav>
+        <div className="dash__demo">
+          <button type="button" className="btn btn--quiet dash__demo-btn" disabled={busy} onClick={onSeed}>
+            <Database size={16} aria-hidden="true" />
+            {busy ? 'Loading...' : 'Load demo data'}
+          </button>
+          {status && <p className="dash__demo-note" role="status">{status}</p>}
+        </div>
       </aside>
       <div className="dash__content">
         <Outlet />
