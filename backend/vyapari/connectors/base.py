@@ -12,6 +12,15 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 import requests
+from requests.adapters import HTTPAdapter
+
+
+def _new_http_session() -> requests.Session:
+    session = requests.Session()
+    adapter = HTTPAdapter(pool_connections=10, pool_maxsize=20)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
 
 
 class ConnectorError(Exception):
@@ -32,7 +41,7 @@ class HttpClient:
     """Thin JSON client that refuses to talk to hosts outside an allow-list."""
 
     def __init__(self, session: requests.Session | None = None, allowed_suffixes=("googleapis.com",), timeout: int = 20):
-        self._http = session or requests.Session()
+        self._http = session or _new_http_session()
         self._suffixes, self._timeout = tuple(allowed_suffixes), timeout
 
     def request(self, method: str, url: str, *, token: str | None = None, params=None, json=None, form=None) -> dict:

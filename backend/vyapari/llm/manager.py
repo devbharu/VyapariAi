@@ -73,7 +73,9 @@ class LlmConfigStore:
                     )
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._path)
+        conn = sqlite3.connect(self._path, timeout=10.0)
+        conn.execute("PRAGMA busy_timeout = 5000")
+        return conn
 
     def _encrypt(self, api_key: str) -> bytes:
         return self._cipher.encrypt(api_key.encode("utf-8")) if api_key else b""

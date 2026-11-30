@@ -59,7 +59,11 @@ class Settings:
             sql_max_rows=int(env("SQL_MAX_ROWS", "200")),
             sql_timeout_ms=int(env("SQL_TIMEOUT_MS", "2000")),
             llm_timeout_s=int(env("LLM_TIMEOUT_S", "60")),
-            cors_origins=tuple(o.strip() for o in env("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()),
+            cors_origins=tuple(
+                o.strip().rstrip("/")
+                for o in env("CORS_ORIGINS", "*").split(",")
+                if o.strip()
+            ) or ("*",),
             connections_db_path=Path(env("CONNECTIONS_DB_PATH", "./data/connections.db")),
             credential_key=env("CREDENTIAL_KEY", ""),
             google_client_id=env("GOOGLE_CLIENT_ID", ""),

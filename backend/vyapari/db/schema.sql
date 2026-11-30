@@ -82,6 +82,8 @@ CREATE INDEX IF NOT EXISTS idx_sales_sold_at ON sales(sold_at);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_spent_at ON expenses(spent_at);
 CREATE INDEX IF NOT EXISTS idx_ledger_customer ON credit_ledger(customer_id);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
 
 CREATE TRIGGER IF NOT EXISTS trg_sale_item_effects AFTER INSERT ON sale_items
 BEGIN

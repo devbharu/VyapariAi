@@ -21,25 +21,33 @@ class Database:
         try:
             conn.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
             conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA synchronous = NORMAL")
             conn.commit()
         finally:
             conn.close()
 
     def connect_trusted(self) -> sqlite3.Connection:
         """Full access. Used only by our own code (schema, seed, audit, dashboard)."""
-        conn = sqlite3.connect(self._path)
+        conn = sqlite3.connect(self._path, timeout=10.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 5000")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA temp_store = MEMORY")
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def connect_read_only(self) -> sqlite3.Connection:
         """Engine-level read-only handle for LLM-authored SELECTs."""
-        conn = sqlite3.connect(f"file:{self._path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{self._path}?mode=ro", uri=True, timeout=10.0)
+        conn.execute("PRAGMA busy_timeout = 5000")
         conn.execute("PRAGMA query_only = ON")
         return conn
 
     def connect_untrusted_write(self) -> sqlite3.Connection:
         """Writable handle for LLM-authored writes; the caller attaches an authorizer."""
-        conn = sqlite3.connect(self._path, isolation_level=None)
+        conn = sqlite3.connect(self._path, isolation_level=None, timeout=10.0)
+        conn.execute("PRAGMA busy_timeout = 5000")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA temp_store = MEMORY")
         conn.execute("PRAGMA foreign_keys = ON")
         return conn

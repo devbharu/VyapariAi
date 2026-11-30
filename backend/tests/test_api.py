@@ -116,3 +116,101 @@ def test_sarvam_retries_transient_ssl_eof_error(tmp_path):
     assert len(sess.calls) == 2 and sess.closed == 1
     assert sess.calls[0]["headers"]["Connection"] == "close"
     assert sess.calls[0]["timeout"] == 60
+
+
+def test_production_security_headers_and_payload_limit(tmp_path):
+    c = build_container(settings(tmp_path), llm=ScriptedLlm(), stt=FakeStt(), tts=FakeTts())
+    app = create_app(c)
+    client = app.test_client()
+
+    res = client.get("/ping")
+    assert res.status_code == 200
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert res.headers["X-Frame-Options"] == "DENY"
+    assert res.headers["Referrer-Policy"] == "no-referrer"
+
+    app.config["MAX_CONTENT_LENGTH"] = 32
+    too_big = client.post("/api/agent/turn", json={"text": "x" * 100})
+    assert too_big.status_code == 413
+    assert too_big.get_json()["error"]["code"] == "payload_too_large"
+
+
+def test_sqlite_wal_and_busy_timeout(tmp_path):
+    c = build_container(settings(tmp_path), llm=ScriptedLlm(), stt=FakeStt(), tts=FakeTts())
+    trusted = c.database.connect_trusted()
+    try:
+        assert trusted.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+        assert trusted.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+    finally:
+        trusted.close()
+
+    ro = c.database.connect_read_only()
+    try:
+        assert ro.execute("PRAGMA query_only").fetchone()[0] == 1
+        assert ro.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+    finally:
+        ro.close()
+
+    untrusted = c.database.connect_untrusted_write()
+    try:
+        assert untrusted.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+    finally:
+        untrusted.close()
+
+
+def test_omniroute_retries_transient_ssl_error(tmp_path):
+    from vyapari.llm.omniroute import OmniRouteClient
+
+    class FakeResp:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json():
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    class FlakySession:
+        def __init__(self):
+            self.calls = []
+
+        def post(self, url, json=None, headers=None, timeout=None):
+            self.calls.append(headers or {})
+            if len(self.calls) == 1:
+                raise requests.exceptions.SSLError("transient EOF")
+            return FakeResp()
+
+    sess = FlakySession()
+    client = OmniRouteClient(settings(tmp_path), session=sess)
+    assert client.complete([{"role": "user", "content": "hi"}]) == "ok"
+    assert len(sess.calls) == 2
+    assert sess.calls[1].get("Connection") == "close"
+
+
+def test_cors_allows_all_origins_by_default(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from vyapari.config import Settings
+
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    monkeypatch.setenv("VYAPARI_DB_PATH", str(tmp_path / "vyapari.db"))
+    monkeypatch.setenv("CONNECTIONS_DB_PATH", str(tmp_path / "connections.db"))
+    env_settings = Settings.from_env()
+    assert env_settings.cors_origins == ("*",)
+
+    c = build_container(replace(settings(tmp_path), cors_origins=env_settings.cors_origins), llm=ScriptedLlm(), stt=FakeStt(), tts=FakeTts())
+    client = create_app(c).test_client()
+    origin = "https://vyapari-ai-ochre.vercel.app"
+
+    summary = client.get("/api/dashboard/summary", headers={"Origin": origin})
+    assert summary.status_code == 200
+    assert summary.headers.get("Access-Control-Allow-Origin") in ("*", origin)
+
+    preflight = client.options(
+        "/api/dashboard/summary",
+        headers={"Origin": origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "Content-Type"},
+    )
+    assert preflight.status_code in (200, 204)
+    assert preflight.headers.get("Access-Control-Allow-Origin") in ("*", origin)
+
+    other = client.get("/ping", headers={"Origin": "https://another-frontend.example.com"})
+    assert other.status_code == 200
+    assert other.headers.get("Access-Control-Allow-Origin") in ("*", "https://another-frontend.example.com")
